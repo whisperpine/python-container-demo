@@ -6,15 +6,24 @@ on:
   push:
     branches: ["main"]
 
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   typos:
     runs-on: ubuntu-latest
     name: spell check with typos
     steps:
       - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
       - uses: cachix/install-nix-action@v31
       - name: Run typos command
-        shell: nix shell nixpkgs#typos --quiet --command bash {0}
+        shell: nix shell --inputs-from . nixpkgs#typos --quiet --command bash {0}
         run: typos --hidden --exclude .git --format brief
 
   ruff:
@@ -22,9 +31,11 @@ jobs:
     name: lint and format by ruff
     steps:
       - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
       - uses: cachix/install-nix-action@v31
       - name: Run typos command
-        shell: nix shell nixpkgs#ruff --quiet --command bash {0}
+        shell: nix shell --inputs-from . nixpkgs#ruff --quiet --command bash {0}
         run: |
           ruff format --check
           ruff check
@@ -34,13 +45,15 @@ jobs:
     name: use ty to check types
     steps:
       - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
       - uses: actions/cache@v6
         with:
           path: ~/.cache/uv
           key: ${{ runner.os }}-uv-${{ hashFiles('**/uv.lock') }}
       - uses: cachix/install-nix-action@v31
       - name: Run typos command
-        shell: nix shell nixpkgs#uv nixpkgs#ty --quiet --command bash {0}
+        shell: nix shell --inputs-from . nixpkgs#uv nixpkgs#ty --quiet --command bash {0}
         run: |
           uv sync
           ty check
@@ -50,13 +63,15 @@ jobs:
     name: run test cases
     steps:
       - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
       - uses: actions/cache@v6
         with:
           path: ~/.cache/uv
           key: ${{ runner.os }}-uv-${{ hashFiles('**/uv.lock') }}
       - uses: cachix/install-nix-action@v31
       - name: Run pytest command
-        shell: nix shell nixpkgs#uv --quiet --command bash {0}
+        shell: nix shell --inputs-from . nixpkgs#uv --quiet --command bash {0}
         run: |
           uv sync
           uv run pytest
@@ -65,12 +80,14 @@ jobs:
     name: use trivy to scan files
     runs-on: ubuntu-latest
     permissions:
-      security-events: write
+      security-events: write # required to upload SARIF results to the Security tab
     steps:
       - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
       - uses: cachix/install-nix-action@v31
       - name: Run Trivy vulnerability scanner in repo mode
-        shell: nix shell nixpkgs#trivy --quiet --command bash {0}
+        shell: nix shell --inputs-from . nixpkgs#trivy --quiet --command bash {0}
         run: |
           trivy --quiet fs . \
             --output trivy-fs-results.sarif \
@@ -94,3 +111,15 @@ jobs:
         with:
           sarif_file: trivy-config-results.sarif
           category: trivy-config-scan
+
+  zizmor:
+    name: lint github actions by zizmor
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: cachix/install-nix-action@v31
+      - name: Run zizmor command
+        shell: nix shell --inputs-from . nixpkgs#zizmor --quiet --command bash {0}
+        run: zizmor --persona=pedantic .github
